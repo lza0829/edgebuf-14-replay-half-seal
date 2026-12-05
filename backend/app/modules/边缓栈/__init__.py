@@ -5,6 +5,10 @@ import hashlib
 import uuid
 from datetime import datetime, timezone
 
+from app.modules.补传同票核 import 迁移同票, 扫描同票
+from app.modules.云落哈希对拍 import 对拍云落
+from app.modules import 补传半截收口 as 同收口
+
 默认容量 = 8
 
 
@@ -92,11 +96,23 @@ CREATE TABLE IF NOT EXISTS 空桩 (
 );
 """
     )
+    # 14-replay-half-seal：同票表、双端票号列与互斥索引（幂等迁移）。
+    迁移同票(c)
 
 
 def 清场归零(c) -> dict:
     初始化(c)
-    for t in ("云落册", "补传轨", "溢弃账", "溢弃策", "水位钉", "入帧簿", "缓环仓", "边节点"):
+    for t in (
+        "云落册",
+        "补传同票",
+        "补传轨",
+        "溢弃账",
+        "溢弃策",
+        "水位钉",
+        "入帧簿",
+        "缓环仓",
+        "边节点",
+    ):
         c.execute(f"DELETE FROM {t}")
     ts = 现在()
     c.execute(
@@ -250,73 +266,34 @@ def 压满溢弃(c, 环号: str = "环-节甲") -> dict:
     return 灌一撮帧(c, 还需, 环号)
 
 
-def 开补传窗(c, 环号: str = "环-节甲") -> dict:
-    水 = c.execute("SELECT * FROM 水位钉 WHERE 环号=?", (环号,)).fetchone()
-    环 = _环(c, 环号)
-    if not 水:
-        raise 边缓异常("无水位钉")
-    起 = 水["已确认序"] + 1
-    止 = 环["尾序"]
-    if 起 > 止:
-        raise 边缓异常("无可补传段")
-    开 = c.execute(
-        "SELECT * FROM 补传轨 WHERE 环号=? AND 态='开'", (环号,)
-    ).fetchone()
-    if 开:
-        raise 边缓异常("已有开窗")
-    窗号 = 新号("窗")
-    c.execute(
-        "INSERT INTO 补传轨(窗号,环号,起序,止序,态,开时) VALUES(?,?,?,?,?,?)",
-        (窗号, 环号, 起, 止, "开", 现在()),
-    )
-    c.commit()
-    return {"窗号": 窗号, "起序": 起, "止序": 止, "情览": 情览(c)}
+def 开补传窗(c, 环号: str = "环-节甲", 开窗键: str = "") -> dict:
+    """开补传窗 + 立同票；开窗键独立幂等，连点不冒充冲补。"""
+    return 同收口.开补传窗(c, 环号, 开窗键)
 
 
-def 冲补一截(c, 窗号: str = "", 环号: str = "环-节甲") -> dict:
-    if 窗号:
-        窗 = c.execute("SELECT * FROM 补传轨 WHERE 窗号=?", (窗号,)).fetchone()
-    else:
-        窗 = c.execute(
-            "SELECT * FROM 补传轨 WHERE 环号=? AND 态='开' ORDER BY 开时 DESC LIMIT 1",
-            (环号,),
-        ).fetchone()
-    if not 窗:
-        raise 边缓异常("无开窗")
-    if 窗["态"] != "开":
-        raise 边缓异常("窗已收")
-    帧们 = c.execute(
-        "SELECT * FROM 入帧簿 WHERE 环号=? AND 态='在环' AND 序>=? AND 序<=? ORDER BY 序",
-        (窗["环号"], 窗["起序"], 窗["止序"]),
-    ).fetchall()
-    落 = []
-    ts = 现在()
-    for f in 帧们:
-        已 = c.execute("SELECT 1 FROM 云落册 WHERE 帧号=?", (f["帧号"],)).fetchone()
-        if 已:
-            continue
-        落号 = 新号("落")
-        c.execute(
-            "INSERT INTO 云落册(落号,帧号,环号,序,云摘要,落时) VALUES(?,?,?,?,?,?)",
-            (落号, f["帧号"], f["环号"], f["序"], f["载荷摘要"], ts),
-        )
-        c.execute("UPDATE 入帧簿 SET 态='已落' WHERE 帧号=?", (f["帧号"],))
-        落.append(落号)
-    if 落:
-        最大 = max(f["序"] for f in 帧们) if 帧们 else 窗["止序"]
-        c.execute(
-            "UPDATE 水位钉 SET 已确认序=?, 钉时=? WHERE 环号=?",
-            (最大, ts, 窗["环号"]),
-        )
-        # 腾环：已落帧不占已用
-        已用 = c.execute(
-            "SELECT COUNT(*) FROM 入帧簿 WHERE 环号=? AND 态='在环'",
-            (窗["环号"],),
-        ).fetchone()[0]
-        c.execute("UPDATE 缓环仓 SET 已用=? WHERE 环号=?", (已用, 窗["环号"]))
-    c.execute("UPDATE 补传轨 SET 态='收' WHERE 窗号=?", (窗["窗号"],))
-    c.commit()
-    return {"窗号": 窗["窗号"], "落数": len(落), "情览": 情览(c)}
+def 冲补一截(c, 窗号: str = "", 环号: str = "环-节甲", 冲补键: str = "") -> dict:
+    """同窗同票收口：轨侧权威，云落按票派生，单事务封齐。"""
+    return 同收口.同窗冲补(c, 窗号, 环号, 冲补键)
+
+
+def 注入半截(c, 形态: str, 窗号: str = "", 环号: str = "环-节甲") -> dict:
+    """料袋对撞：确定性注入「开窗成云空 / 云成窗开」半截残态。"""
+    return 同收口.注入半截残态(c, 形态, 窗号, 环号)
+
+
+def 半截拉起(c, 环号: str = "环-节甲") -> dict:
+    """半截拉起：核红并按票补偿回执行前水位（不造假绿/假云落）。"""
+    return 同收口.拉起半截(c, 环号)
+
+
+def 同票核证(c, 环号: str = "环-节甲") -> dict:
+    """同票核证；有交错残态时抛边缓异常(补传冲交错)。"""
+    return 同收口.同票核证(c, 环号)
+
+
+def 同窗态势(c, 环号: str = "环-节甲") -> dict:
+    """窗徽与云落行数同源快照，供页上徽标同批刷新。"""
+    return 同收口.同窗态势(c, 环号)
 
 
 def 半截清缓(c, 环号: str = "环-节甲") -> dict:
@@ -361,13 +338,24 @@ def 缓核对(c, 环号: str = "环-节甲") -> dict:
         ).fetchone()[0]
         == 0
     )
-    ok = 位通 and 水通 and 云通 and not 半截脏
+    # 同票核：窗号 / 窗态 / 云落有无 / 水位漂移同窗对照。
+    同票核 = 扫描同票(c, 环号)
+    哈希 = 对拍云落(c, 环号)
+    同票通 = 同票核["核对位"] == "通过"
+    哈希通 = 哈希["哈希一致"]
+    ok = 位通 and 水通 and 云通 and not 半截脏 and 同票通 and 哈希通
     return {
         "核对位": "通过" if ok else "未过",
         "环占用对齐": 位通,
         "水位未越尾": 水通,
         "半截脏": 半截脏,
         "云落行": 云落,
+        "错码": 同票核["错码"],
+        "交错形态": 同票核["交错形态"],
+        "窗徽": 同票核["窗徽"],
+        "同票明细": 同票核["明细"],
+        "哈希一致": 哈希通,
+        "哈希不符": 哈希["不符行数"],
         "情览": 情览(c),
     }
 
@@ -381,6 +369,7 @@ def 列表(c, 表: str) -> list[dict]:
         "溢弃策",
         "溢弃账",
         "补传轨",
+        "补传同票",
         "云落册",
         "空桩",
     }

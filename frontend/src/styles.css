@@ -109,6 +109,51 @@ button.次 {
 button.珀 { background: var(--珀); color: #1a1505; border-color: var(--珀深); }
 button:disabled { opacity: 0.5; cursor: not-allowed; }
 .错 { color: #a33b2b; font-weight: 700; margin: 8px 0; }
+.讯 {
+  color: #1f6b4f;
+  font-weight: 700;
+  margin: 8px 0;
+  padding: 8px 12px;
+  background: rgba(61, 155, 143, 0.12);
+  border: 1px solid rgba(61, 155, 143, 0.4);
+  border-radius: 10px;
+}
+.警 {
+  color: #7a2418;
+  font-weight: 700;
+  margin: 10px 0;
+  padding: 10px 14px;
+  background: rgba(163, 59, 43, 0.1);
+  border: 1px solid rgba(163, 59, 43, 0.45);
+  border-radius: 10px;
+  line-height: 1.6;
+}
+.警 .码 { font-family: Outfit, sans-serif; letter-spacing: 0.08em; }
+button.危 {
+  background: #a33b2b;
+  border-color: #7a2418;
+  color: #fff5f2;
+}
+input.键 {
+  font: inherit;
+  padding: 8px 12px;
+  border: 1px solid var(--线);
+  border-radius: 10px;
+  background: #fff;
+  color: var(--墨);
+  min-width: 150px;
+  flex: 1 1 160px;
+}
+input.键:focus { outline: 2px solid rgba(212, 160, 23, 0.55); border-color: var(--珀); }
+.键行 { align-items: center; }
+.态条 { margin: 4px 0 14px; }
+.态条.红条 > li { border-color: rgba(163, 59, 43, 0.55); background: #fff7f5; }
+.态条.绿条 > li { border-color: rgba(61, 155, 143, 0.5); }
+.徽 li.红b b { color: #a33b2b; }
+.徽 li.绿b b { color: #1f6b4f; }
+tr.红行 td { background: rgba(163, 59, 43, 0.07); }
+tr.废行 td { color: var(--次); }
+tr.开行 td { background: rgba(212, 160, 23, 0.1); }
 .徽 {
   display: inline-flex;
   gap: 14px;

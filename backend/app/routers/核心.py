@@ -25,6 +25,14 @@ class 溢策体(BaseModel):
 class 窗体(BaseModel):
     环号: str = "环-节甲"
     窗号: str = ""
+    开窗键: str = ""
+    冲补键: str = ""
+
+
+class 注入体(BaseModel):
+    形态: str
+    窗号: str = ""
+    环号: str = "环-节甲"
 
 
 def _run(fn, *a, **k):
@@ -69,12 +77,12 @@ def 压满溢弃(body: 窗体):
 
 @api.post("/api/开补传窗")
 def 开补传窗(body: 窗体):
-    return _run(边缓栈.开补传窗, body.环号)
+    return _run(边缓栈.开补传窗, body.环号, body.开窗键)
 
 
 @api.post("/api/冲补一截")
 def 冲补一截(body: 窗体):
-    return _run(边缓栈.冲补一截, body.窗号, body.环号)
+    return _run(边缓栈.冲补一截, body.窗号, body.环号, body.冲补键)
 
 
 @api.post("/api/半截清缓")
@@ -82,9 +90,29 @@ def 半截清缓(body: 窗体):
     return _run(边缓栈.半截清缓, body.环号)
 
 
+@api.post("/api/半截拉起")
+def 半截拉起(body: 窗体):
+    return _run(边缓栈.半截拉起, body.环号)
+
+
+@api.post("/api/注入半截")
+def 注入半截(body: 注入体):
+    return _run(边缓栈.注入半截, body.形态, body.窗号, body.环号)
+
+
 @api.get("/api/缓核对")
-def 缓核对():
-    return _run(边缓栈.缓核对)
+def 缓核对(环号: str = "环-节甲"):
+    return _run(边缓栈.缓核对, 环号)
+
+
+@api.get("/api/同票核")
+def 同票核(环号: str = "环-节甲"):
+    return _run(边缓栈.同票核证, 环号)
+
+
+@api.get("/api/同窗态势")
+def 同窗态势(环号: str = "环-节甲"):
+    return _run(边缓栈.同窗态势, 环号)
 
 
 @api.get("/api/列表/{name}")
